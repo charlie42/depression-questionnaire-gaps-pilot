@@ -65,7 +65,7 @@ function show(){const i=idx(),done=Object.keys(ans).length;
  c.innerHTML='<div class="lab">'+r.label+'</div><div class="quote">"'+r.quote+'"</div><div class="ih">Matched item'+(r.items.length>1?"s":"")+'</div>'+
   r.items.map(t=>'<div class="item">'+t+'</div>').join("")+
   '<div class="keys">'+OPTS.map(o=>'<button class="k" onclick="pick(\''+o[0]+'\')"><b>'+o[0]+'</b>'+o[1]+'<small>'+o[2]+'</small></button>').join("")+'</div>'+
-  '<div class="hint">Press 1–4 on the keyboard. Z = undo. Your answers are saved if you close the page.</div>'}
+  '<div class="hint">Two items shown? Rate the one that fits best and ignore the other. Press 1–4 on the keyboard. Z = undo. Your answers are saved if you close the page.</div>'}
 function pick(k){const r=ROWS[idx()];if(!r)return;ans[r.n+r.q]=k;last.push(r.n+r.q);save();show()}
 document.addEventListener("keydown",e=>{if("1234".includes(e.key)&&e.key.length==1)pick(e.key);
  if(e.key=="z"||e.key=="Backspace"){const k=last.pop();if(k){delete ans[k];save();show()}}});
