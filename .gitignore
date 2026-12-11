@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+work/
+data/raw_posts.csv
+data/adhd_posts.csv
+*.log
+*.npz
+*.npy
+.pytest_cache/
