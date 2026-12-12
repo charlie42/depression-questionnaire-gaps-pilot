@@ -35,7 +35,9 @@ def pct(k, total):
 
 
 dep = pd.read_csv(ROOT / "work/depression_experiences.csv")
-cand = dep[dep["cause_symptom_like"]]
+meta = run / "run_meta.json"
+extra = json.load(open(meta)).get("keep_causes", []) if meta.exists() else []
+cand = dep[dep["cause_symptom_like"] | dep["cause"].isin(extra)]
 sym_map = load("is_symptom", "is_symptom")
 if sym_map is None:
     sys.exit(f"No is_symptom{sfx}.jsonl in {run}")

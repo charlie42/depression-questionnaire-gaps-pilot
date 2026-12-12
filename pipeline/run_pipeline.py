@@ -524,6 +524,7 @@ def main():
     ap.add_argument("--workers", type=int, default=4, help="Parallel calls (default: 4)")
     ap.add_argument("--batch-size", type=int, default=20, help="Rows per PHQ-9 / HiTOP-SR call (default: 20)")
     ap.add_argument("--smoke", action="store_true", help="Run 10 rows through steps 1-3 first")
+    ap.add_argument("--keep-causes", default="", help="Comma-separated stated causes to keep in addition to the default ones (e.g. life)")
     ap.add_argument("--covered", default="any", choices=["any", "full"],
                     help="Step 4 themes experiences with no match (any) or no full match (full) in either questionnaire")
     ap.add_argument("--run-name", default=None, help="Folder name under work/runs/ (default: <backend>_<model>_<effort>)")
@@ -542,12 +543,15 @@ def main():
     RUN_DIR.append(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     with open(run_dir / "run_meta.json", "w") as f:
-        json.dump({"backend": BACKEND, "model": model or "default", "effort": eff_label, "batch_size": args.batch_size}, f, indent=2)
+        json.dump({"backend": BACKEND, "model": model or "default", "effort": eff_label, "batch_size": args.batch_size,
+                   "keep_causes": [c for c in args.keep_causes.split(",") if c]}, f, indent=2)
     print(f"Writing to {run_dir}", flush=True)
     preflight(model, args.effort)
 
     dep = pd.read_csv(WORK / "depression_experiences.csv")
-    cause_ok = dep[dep["cause_symptom_like"]].copy()
+    extra = [c for c in args.keep_causes.split(",") if c]
+    cause_ok = dep[dep["cause_symptom_like"] | dep["cause"].isin(extra)].copy()
+    print(f"Rows after stated-cause filter: {len(cause_ok)} (extra causes kept: {extra or 'none'})", flush=True)
     if args.smoke:
         cause_ok = cause_ok.head(10).copy()
         suffix = "_smoke"
