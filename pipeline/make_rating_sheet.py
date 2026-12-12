@@ -1,12 +1,14 @@
 """Make a one-key-per-answer page for hand-rating a random sample of 'part' coverage judgements.
+The questionnaire name is hidden; PHQ-9 and HiTOP-SR judgements are shuffled together.
 
-    .venv/bin/python pipeline/make_rating_sheet.py work/runs/claude_sonnet_low
-    -> work/rating/partial_check.html  (open in a browser; results download as a CSV at the end)
+    python pipeline/make_rating_sheet.py RUN [CAUSE] [N_EACH]
+    -> work/rating/partial_check[_CAUSE].html  (open in a browser; ratings download as a CSV at the end)
 
-    Second batch, life-event experiences only (13 per questionnaire):
-    .venv/bin/python pipeline/make_rating_sheet.py work/runs/claude_sonnet_low_life life 13
-
-25 PHQ-9 and 25 HiTOP-SR 'part' judgements, shuffled together. The questionnaire name is hidden.
+The 76 ratings in the README were drawn in two batches:
+  - 25 per questionnaire from an earlier run that left out experiences attributed to life events
+    (work/runs/old/claude_sonnet_low):  make_rating_sheet.py work/runs/old/claude_sonnet_low
+  - 13 per questionnaire from life-event experiences only, after they were added:
+    make_rating_sheet.py work/runs/sonnet_low life 13
 """
 import json
 import sys
@@ -19,7 +21,7 @@ sys.path.insert(0, str(ROOT / "pipeline"))
 from run_pipeline import read_jsonl  # noqa: E402
 
 SEED = 7
-run = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "work/runs/claude_sonnet_low")
+run = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "work/runs/sonnet_low")
 CAUSES = sys.argv[2].split(",") if len(sys.argv) > 2 else None
 N_EACH = int(sys.argv[3]) if len(sys.argv) > 3 else 25
 TAG = "_" + "_".join(CAUSES) if CAUSES else ""

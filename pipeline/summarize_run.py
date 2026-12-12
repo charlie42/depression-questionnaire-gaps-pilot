@@ -1,10 +1,7 @@
-"""Summarise one run folder: symptom count, PHQ-9 / HiTOP-SR coverage, and the 'neither' themes.
+"""All README numbers for one run: coverage, overlap, items and scales used, and the themes of 'neither'.
 
-Usage:
-    .venv/bin/python pipeline/summarize_run.py work/runs/claude_sonnet_low
-    .venv/bin/python pipeline/summarize_run.py work/runs/claude_sonnet_low --smoke
+    python pipeline/summarize_run.py work/runs/sonnet_low
 """
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -13,59 +10,58 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pipeline"))
-from run_pipeline import read_jsonl  # noqa: E402
+from run_pipeline import load, symptoms  # noqa: E402
 
-ap = argparse.ArgumentParser()
-ap.add_argument("run", nargs="?", default="work/runs/claude_sonnet_low")
-ap.add_argument("--smoke", action="store_true", help="Read the _smoke files")
-a = ap.parse_args()
-run = Path(a.run) if Path(a.run).is_absolute() else ROOT / a.run
-sfx = "_smoke" if a.smoke else ""
-
-
-def load(name, col):
-    rows = read_jsonl(run / f"{name}{sfx}.jsonl")
-    if not rows:
-        return None
-    return pd.DataFrame(rows).drop_duplicates("n").set_index("n")[col]
-
-
-def pct(k, total):
-    return f"{100 * k / total:.0f}%" if total else "-"
-
-
+run = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "work/runs/sonnet_low")
 dep = pd.read_csv(ROOT / "work/depression_experiences.csv")
-meta = run / "run_meta.json"
-extra = json.load(open(meta)).get("keep_causes", []) if meta.exists() else []
-cand = dep[dep["cause_symptom_like"] | dep["cause"].isin(extra)]
-sym_map = load("is_symptom", "is_symptom")
-if sym_map is None:
-    sys.exit(f"No is_symptom{sfx}.jsonl in {run}")
-sym = cand[cand["n"].map(sym_map) == True].copy()  # noqa: E712
-print(f"Symptom rows kept: {len(sym)} of {sym_map.size} judged")
-if sym.empty:
-    sys.exit()
+sym = symptoms(run, dep).set_index("n")
+N = len(sym)
+phq_items = dict(pd.read_csv(ROOT / "data/items/phq9.csv").values)
+h = pd.read_csv(ROOT / "data/items/hitop_sr.csv")
+scale = {f"HSR_{x:03d}": s for x, s in zip(h.HSR, h.Scale)}
+item_text = {f"HSR_{x:03d}": t for x, t in zip(h.HSR, h.Text)} | phq_items
 
-for col, fname, name in [("phq", "cov_phq9", "PHQ-9"), ("hit", "cov_hitop", "HiTOP-SR")]:
-    lv = load(fname, "level")
-    sym[col] = sym["n"].map(lv) if lv is not None else None
-    vc = sym[col].value_counts()
-    miss = sym[col].isna().sum()
-    print(f"{name}: " + ", ".join(f"{k} {vc.get(k, 0)} ({pct(vc.get(k, 0), len(sym))})" for k in ["full", "part", "none"])
-          + (f", not judged yet {miss}" if miss else ""))
 
-neither = sym[(sym.phq == "none") & (sym.hit == "none")]
-print(f"Covered by neither: {len(neither)} ({pct(len(neither), len(sym))})")
-print(f"PHQ-9 none but HiTOP-SR covers: {((sym.phq == 'none') & sym.hit.isin(['full', 'part'])).sum()}")
+def pct(k):
+    return f"{k} ({k / N:.0%})"
 
-f_thm, f_asg = run / f"neither_themes{sfx}.json", run / f"neither_assign{sfx}.jsonl"
-if not (f_thm.exists() and f_asg.exists()):
-    print("\n(No themes yet: step 4 has not run for this folder.)")
-    sys.exit()
-themes = {t["id"]: t["name"] for t in json.load(open(f_thm))}
-asg = pd.DataFrame(read_jsonl(f_asg)).drop_duplicates("n").merge(dep[["n", "quote"]], on="n", how="left")
-print("\nThemes among 'neither':")
-for tid, grp in sorted(asg.groupby("theme"), key=lambda x: -len(x[1])):
-    print(f"\n{len(grp):3d}  {themes.get(tid, tid)}")
-    for q in grp["quote"].head(3):
-        print(f"       - {str(q)[:110]}")
+
+print(f"Symptom experiences: {N}")
+cov = {}
+for q, f in (("PHQ-9", "cov_phq9.jsonl"), ("HiTOP-SR", "cov_hitop.jsonl")):
+    sym[q] = load(run / f, "level")
+    cov[q] = load(run / f, "items").reindex(sym.index)
+    print(f"{q}: " + ", ".join(f"{lv} {pct((sym[q] == lv).sum())}" for lv in ("full", "part", "none")))
+
+phq_none, hit_none = sym["PHQ-9"] == "none", sym["HiTOP-SR"] == "none"
+print(f"\nPHQ-9 only: {(~phq_none & hit_none).sum()}, HiTOP-SR only: {(phq_none & ~hit_none).sum()}, "
+      f"neither: {pct((phq_none & hit_none).sum())}")
+print(f"No full match in either: {pct(((sym['PHQ-9'] != 'full') & (sym['HiTOP-SR'] != 'full')).sum())}")
+
+print("\nItems used in full matches:")
+for q in ("PHQ-9", "HiTOP-SR"):
+    print(f"  {q}: {cov[q][sym[q] == 'full'].explode().nunique()}")
+full_hit = cov["HiTOP-SR"][sym["HiTOP-SR"] == "full"]
+two = {"Distress-Dysphoria", "Suicidality"}
+print(f"HiTOP-SR full matches with an item from Distress-Dysphoria or Suicidality: "
+      f"{full_hit.map(lambda its: any(scale[i] in two for i in its)).mean():.0%}")
+used = set(cov["HiTOP-SR"][sym["HiTOP-SR"] != "none"].explode().dropna().map(scale))
+print(f"HiTOP-SR scales with no full or partial match: {len(set(scale.values()) - used)} of {len(set(scale.values()))}")
+down = cov["PHQ-9"][sym["PHQ-9"] != "none"].map(lambda its: "PHQ9_2" in its).sum()
+print(f"Experiences matched fully or partly by PHQ9_2 ({phq_items['PHQ9_2']}): {down}")
+
+hit_only = sym[phq_none & ~hit_none].copy()
+hit_only["scale"] = cov["HiTOP-SR"][hit_only.index].str[0].map(scale)
+print(f"\nHiTOP-SR only ({len(hit_only)}), by scale of the first matched item:")
+for s, g in sorted(hit_only.groupby("scale"), key=lambda x: -len(x[1]))[:8]:
+    ex = g.iloc[0]
+    print(f"  {len(g):3d}  {s}  e.g. {ex.label} -> {item_text[cov['HiTOP-SR'][g.index[0]][0]]}")
+
+f_thm, f_asg = run / "neither_themes.json", run / "neither_assign.jsonl"
+if f_thm.exists() and f_asg.exists():
+    names = {t["id"]: t["name"] for t in json.load(open(f_thm))} | {"other": "Other"}
+    asg = load(f_asg, "theme")
+    print(f"\nThemes of the {len(asg)} experiences covered by neither:")
+    for tid, k in asg.value_counts().items():
+        ex = "; ".join(sym.loc[asg[asg == tid].index[:2], "label"])
+        print(f"  {k:3d}  {names.get(tid, tid)}  e.g. {ex}")

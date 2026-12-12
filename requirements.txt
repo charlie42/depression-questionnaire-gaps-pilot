@@ -1,11 +1,7 @@
-# Pipeline (pipeline/run_pipeline.py) and analysis scripts
 pandas>=2.2
 numpy>=1.26
-scipy>=1.13
 scikit-learn>=1.5
-
-# Tests
 pytest>=8
 
-# Optional: pipeline/check_top30_source.py only
+# Only for pipeline/make_top30.py
 # sentence-transformers>=3.0
