@@ -1,50 +1,48 @@
 # Depression questionnaire gaps (pilot)
 
-This pilot measures how much of what people describe in a depression forum is covered by two self-report questionnaires: the PHQ-9 (9 items, a depression screener) and the HiTOP-SR (405 items across 76 scales, covering many kinds of psychopathology). Each self-described experience is judged against each questionnaire by a language model. The pilot reports coverage for each questionnaire, which HiTOP-SR scales cover what the PHQ-9 misses, and the themes of the experiences neither covers. The method is an automated first pass at checking the content validity of a questionnaire against people's own descriptions.
-
-- Of 1,579 symptom experiences, the PHQ-9 covers 82% (39% fully) and the HiTOP-SR 85% (40% fully). 116 (7%) are covered by neither; the largest themes among them are alcohol and drug use, worsening of the condition, and confusing or overwhelming emotions.
-- Coverage depends on the judging model's threshold: Gemini counted 45% of experiences as uncovered by the HiTOP-SR, Claude Sonnet 12%. The two models rank experiences similarly (polychoric r = 0.80–0.88), and 99% of experiences Gemini counted as covered were also covered by Sonnet; the difference is a stricter cut-off, not disagreement about content. A repeat run with Sonnet agreed with the first on 92–93% of coverage judgements (κ = 0.69–0.76).
-- A full run makes about 220 model calls (about 5,400 judgements) and uses about 0.9 million tokens (0.78 million in, 0.13 million out).
+This pilot tests whether a language model can find experiences that people describe in a depression forum but that common questionnaires do not capture, which could point to symptoms that are not yet widely recognized. It compares these experiences with the PHQ-9 (Kroenke et al., 2001), a widely used 9-item depression screener based on DSM criteria, and then with the HiTOP-SR (Simms et al., 2022), 405 items across 76 scales covering many kinds of psychopathology, to check whether a broader questionnaire already covers what the PHQ-9 misses.
 
 ## Data
 
 The posts are from r/depression on Reddit in 2018, from the dataset of Low et al. (2020). 400 posts of 300 to 4,000 characters were drawn at random. Usernames are not used.
 
-1. **Extraction.** `deepseek-flash` (thinking enabled) extracted each experience a post describes as a short neutral label and a verbatim quote. This gave 3,156 experiences from 395 posts. Each quote was checked against its post (the longest exact match had to cover at least 90% of the quote); all passed.
-2. **Masking.** Condition names, diagnosis terms, subreddit names and medication names were replaced with `[condition]` or `[medication]` before any model saw the text, so that judgements could not rely on them.
-3. **Stated cause.** `deepseek-flash` tagged what each experience is attributed to in the post. Experiences attributed to medication, physical illness, coping strategies or life events were excluded, leaving 2,121.
+1. `deepseek-flash` (thinking enabled) extracted each experience a post describes as a short neutral label and a verbatim quote. This produced 3,156 experiences from 395 posts. 
+2. `deepseek-flash` tagged what each experience is attributed to in the post. Experiences attributed to medication, physical illness or coping strategies were excluded, leaving 2,812.
+3. Condition names, diagnosis terms, subreddit names and medication names were then replaced with `[condition]` or `[medication]` before embedding and the coverage pipeline.
 
-Examples in this README are given as labels rather than quotes, so that they cannot be traced back to a post.
+Examples presented below are presented in form of the neutral labels from step 1 rather than direct quotes.
 
 ## Method
 
 ```mermaid
 flowchart LR
     A["400 posts"] --> B["3,156 experiences"]
-    B --> C["2,121 after<br/>stated-cause filter"]
-    C --> D["1,579 symptoms"]
+    B --> C["2,812 after<br/>stated-cause filter"]
+    C --> D["1,986 symptoms"]
     D --> E["PHQ-9<br/>all 9 items"]
-    D --> F["HiTOP-SR<br/>30 nearest of 405 items"]
-    E --> G["116 covered<br/>by neither"]
+    D --> F["HiTOP-SR<br/>nearest items of 405"]
+    E --> G["217 covered<br/>by neither"]
     F --> G
     G --> H["Themes"]
 ```
 
-All four steps use Claude Sonnet 5.5 at low effort, without tools, in batches of 20 to 40 experiences.
+All four steps use Claude Sonnet 5.5 at low effort, with tools disabled, in batches of 20 to 40 experiences.
 
-1. **Symptom filter.** Experiences that describe identity, uncertainty about a diagnosis, attitudes to treatment, interests or life circumstances, rather than a symptom, are excluded. 1,579 remain.
-2. **PHQ-9 coverage.** The model sees all 9 items and decides, for each experience, whether a person with this experience would score higher on an item because of it. The answer is `full` (an item captures the core of the experience), `part` (an item captures part of it) or `none`. Items on the same broad topic but about a different difficulty do not count.
-3. **HiTOP-SR coverage.** The same prompt and answers. For each experience, `all-mpnet-base-v2` retrieves the 30 most similar of the 405 items, and the model judges those 30. Scale names are not shown.
-4. **Themes.** The model proposes themes for the experiences that neither questionnaire covers, then assigns each experience to one theme or to "other". At this step the condition and the questionnaires are not named.
+1. **Symptom filter.** Experiences that describe identity, uncertainty about a diagnosis, attitudes to treatment, interests or life circumstances, rather than a symptom, are excluded. 1,986 remain.
+2. **PHQ-9 coverage.** The model sees all 9 items and decides, for each experience, whether a person with this experience would score higher on an item because of it. The answer is `full` (an item captures the core of the experience), `part` (an item captures part of it) or `none`. 
+3. **HiTOP-SR coverage.** The same prompt and answers. For each experience, `all-mpnet-base-v2` (Reimers & Gurevych, 2019) retrieves the 30 most similar of the 405 items. Experiences are judged in batches of 20 against the combined list for the batch (about 190 items per call, range 60–250). 
+4. **Themes.** The model proposes themes for the experiences that neither questionnaire covers, then assigns each experience to one theme or to "other". 
 
 ## Results
 
+Share of experiences covered:
+
 | | Full | Part | None |
 |---|---|---|---|
-| PHQ-9 | 615 (39%) | 686 (43%) | 278 (18%) |
-| HiTOP-SR | 629 (40%) | 715 (45%) | 235 (15%) |
+| PHQ-9 | 695 (35%) | 832 (42%) | 459 (23%) |
+| HiTOP-SR | 708 (36%) | 914 (46%) | 364 (18%) |
 
-119 experiences are covered by the PHQ-9 only, 162 by the HiTOP-SR only, and 116 (7%) by neither.
+Examples of experiences with a full match:
 
 | Experience | PHQ-9 | HiTOP-SR |
 |---|---|---|
@@ -53,120 +51,103 @@ All four steps use Claude Sonnet 5.5 at low effort, without tools, in batches of
 | Too awkward and anxious to meet people | none | full: I was uncomfortable meeting new people |
 | Drinking more alcohol | none | none |
 
-The two questionnaires reach similar totals in different ways. One PHQ-9 item, *feeling down, depressed, or hopeless*, covers 528 experiences, and 115 of the 119 PHQ-9-only experiences are partial matches (for example, "Feels discontented"). Of the 162 HiTOP-SR-only experiences, 48 are full matches. 25 of the 76 HiTOP-SR scales cover no experience, and Distress-Dysphoria covers 830.
+Number of items used in full matches:
 
-### HiTOP-SR scales covering PHQ-9 misses
-
-| Scale | Example experience | HiTOP-SR item |
+| | Items | Items used in full matches |
 |---|---|---|
-| Distress-Dysphoria | Feels stressed and nerve-wracked | I felt nervous and on edge |
-| Social Anxiety | Overly shy around strangers | I felt shy around other people |
-| Dissociation | Does not feel like real person | I felt like I no longer existed |
-| Social Aloofness | Wants to be left alone | I did not feel like spending time with people |
-| Emotionality | Feels angry and irritable constantly | I was very irritable |
-| Panic | Random daily panic attacks | My heart was racing or pounding |
+| PHQ-9 | 9 | 9 |
+| HiTOP-SR | 405 | 121 |
 
-### Experiences covered by neither questionnaire
+Top scales among the 242 experiences matched by the HiTOP-SR but not the PHQ-9 (by first matched item):
 
-Theme names are as proposed by the model.
+| Scale | N | Example experience | HiTOP-SR item |
+|---|---|---|---|
+| Distress-Dysphoria | 60 | Feels stressed and nerve-wracked | I felt nervous and on edge |
+| Social Anxiety | 28 | Overly shy around strangers | I felt shy around other people |
+| Emotionality | 27 | Feels angry and irritable constantly | I was very irritable |
+| Dissociation | 20 | Does not feel like real person | I felt like I no longer existed |
+| Social Aloofness | 19 | Wants to be left alone | I did not feel like spending time with people |
+| Mistrust | 11 | Cannot trust anyone | Others could not be trusted |
+
+Experiences with no full or partial match in either questionnaire (To compare with the questionnaires, see the full item lists: [PHQ-9](data/items/phq9.csv) and [HiTOP-SR](data/items/hitop_sr.csv)):
 
 | Theme | N | Example experiences |
 |---|---|---|
-| Alcohol and drug use | 11 | Drinking more alcohol; daily substance use last semester |
-| Worsening and course of condition | 10 | Recent worsening over past week; [condition] comes in waves |
-| Confusing or overwhelming emotions | 10 | Felt many feelings at once; strange unplaceable feeling |
-| Difficulty making friends and belonging | 9 | Desperate need to belong; hard time making friends |
-| Loneliness and fear of being alone | 8 | Really lonely; fears being completely alone |
-| Not knowing what to do or how to cope | 8 | Does not know how to cope; no idea how to deal with this |
-| Feeling no one cares or understands | 7 | Doubts anyone genuinely cares; feels nobody listens or cares |
-| Obsessive relationship patterns, pushing people away | 7 | Feels insecure and needy; pushed friends away |
-| Uncontrollable, all-day symptoms | 7 | No break from condition during day; feels trapped in own thoughts |
-| Fear of relapse or permanence | 6 | Fear of relapse persists; scared change might be permanent |
-| Needing help and barriers to disclosure | 5 | Terrified to admit problem; feels no outlet |
-| Self-neglect, risk-taking and escape urges | 5 | Caring less about health; trying things harmful to mental state |
-| School and daily functioning decline | 4 | Schoolwork and exams harder; lacks basic home skills |
-| Intrusive thoughts and involuntary physical phenomena | 4 | Longstanding intrusive thoughts; sharp brain pains from thoughts |
-| Distorted sense of time | 4 | Time feels stretched; time moves weirdly |
-| Fear of abandonment | 3 | Fears friend will abandon me; expects being abandoned |
-| Other | 8 | Sees everyone as dumb and stupid |
+| Loneliness and having no friends | 25 | Feels totally alone; unable to make friends |
+| No one to confide in or who cares | 18 | No one to talk to who cares; no one knows how bad it is |
+| Feeling unwanted, left out or not belonging | 17 | Felt left out and like black sheep; feels left behind |
+| Condition worsening, returning or fear of relapse | 17 | Condition began to spiral; scared of relapse |
+| Fear of abandonment or losing relationships | 16 | Expects being abandoned; fearing losing mutual friends |
+| Consuming or obsessive thoughts | 14 | Thoughts are all-consuming; overthinks friendships to obsession |
+| Alcohol, drug and tobacco use | 12 | Failed to control drinking; using multiple substances weekly |
+| Longing and rumination over lost relationships | 12 | Daily thoughts about ended relationship; wants lost friendships back |
+| Feeling lost and unable to cope | 11 | Does not know how to cope; needs help |
+| Anger, resentment and aggression | 8 | Frustrated with society; bitterness |
+| Confusing or overwhelming emotions | 8 | Does not know how they feel; felt many feelings at once |
+| Monotony and distorted sense of time | 8 | Hates daily sameness; time feels stretched |
+| Fear of disclosure and others' reactions | 7 | Terrified to admit problem; fears sister finding out |
+| School and work difficulties | 7 | Worries about being fired; dreads despised classes |
+| Withdrawing from or pushing people away | 6 | Feels he is pushing girlfriend away; seclusion feels like a huge wall |
+| Worry about death or pain of loved ones | 6 | Fears what will happen after mother dies; fears friend may die overnight |
+| Other | 25 | Upset and crying are fleeting; never has things to say |
 
-The HiTOP-SR has no items on alcohol or drug use.
+Some themes, such as worsening of the condition, needing help and fear of disclosure, are about the course of the illness or help-seeking rather than current symptoms, which neither questionnaire covers. Substance use is also uncovered because HiTOP-SR v1.0 does not include a general substance-use scale (only four items on sex-related substance use).
 
-### Effect of the judging model
-
-Steps 1 to 3 were also run with Gemini (`gemini-4-carbon-medium`, medium effort). On the experiences judged by both models, Gemini answered `none` far more often.
-
-| | PHQ-9 | HiTOP-SR |
-|---|---|---|
-| Experiences judged by both | 1,428 | 945 |
-| `none`, Gemini | 43% | 45% |
-| `none`, Sonnet | 15% | 12% |
-| Agreement, covered or not (Cohen's κ) | 72% (0.37) | 66% (0.27) |
-| Disagreements: only Sonnet covered / only Gemini covered | 398 / 8 | 316 / 3 |
-| McNemar exact p | < 10⁻¹⁰⁰ | < 10⁻⁸⁰ |
-| Bias index (Byrt et al., 1993) | 0.27 | 0.33 |
-| Gemini-covered also covered by Sonnet | 99% | 99% |
-| Both covered, at least one item in common | 99% | 96% |
-| full/part/none: quadratic-weighted κ | 0.62 | 0.48 |
-| full/part/none: polychoric r | 0.88 | 0.80 |
-
-Almost all disagreements go one way, and the two models order experiences similarly on full/part/none. Gemini applies a stricter cut-off for what counts as a match.
-
-| Experience | Gemini | Sonnet |
-|---|---|---|
-| Cried for an hour in class | none | PHQ-9 full: feeling down, depressed, or hopeless |
-| Desire to disappear | none | PHQ-9 full: thoughts that you would be better off dead |
-| Imagines wrists bleeding | none | HiTOP-SR full: I felt an urge to hurt myself |
-| No motivation to finish college | none | HiTOP-SR full: I felt motivated (reverse-keyed) |
-| Cannot interact with people | none | HiTOP-SR full: interacting with others was not very important to me |
-
-In a hand-checked sample of 40 experiences, most disagreements were clear matches that Gemini missed, like the first four rows; Sonnet sometimes matched loosely, as in the last row. The number of experiences covered by neither questionnaire therefore depends on where the judging model puts the cut-off.
-
-### Repeat run
+### Stability
 
 The full pipeline was run a second time with the same model (Sonnet, low effort) to check how stable the judgements are.
 
 | | Symptom filter | PHQ-9 | HiTOP-SR |
 |---|---|---|---|
-| Agreement, covered or not (Cohen's κ) | 97% (0.91) | 93% (0.76) | 92% (0.69) |
-| full/part/none: quadratic-weighted κ | | 0.86 | 0.81 |
+| Agreement, covered or not (Cohen's κ) | 97% (0.93) | 93% (0.81) | 92% (0.73) |
+| full/part/none: quadratic-weighted κ (Cohen, 1968) | | 0.88 | 0.82 |
 
-Disagreements between the two runs go both ways in similar numbers. The second run found 129 experiences covered by neither (first run: 116). Its four largest themes among them (not knowing what to do, loneliness, alcohol and drug use, worsening of the condition) are also themes in the first run.
+Disagreements between the two runs go both ways in similar numbers. The second run kept 2,004 experiences as symptoms (first run: 1,986) and found 223 covered by neither (first run: 217). Its themes were broadly similar, led again by loneliness, having no one to confide in and fear of abandonment.
 
-## Limitations
+## Next steps 
 
-- Coverage is judged by language models; human coding of a sample is the next step.
-- The data come from one forum and one year.
-- `part` counts as covered, so coverage includes partial matches.
-- For the HiTOP-SR, only the 30 most similar items are judged, so a matching item outside them is not found.
-- Themes come from a single run. A rerun with a different prompt wording grouped the same 116 experiences somewhat differently.
+Have two raters judge a random sample of all three answers (full, part, none) to measure how often the model agrees with people; repeat the judgements with other models; run the analysis on posts from a forum about another condition, to check which uncovered experiences are specific to depression.
 
 ## Reproducing the results
 
-The pipeline calls the Claude Code CLI (`claude -p`) with a Claude subscription.
+The extracted experiences and run outputs are not included in this repository, because they contain verbatim quotes from posts. The pipeline calls the Claude Code CLI (`claude -p`) with a Claude subscription.
 
 ```
-pip install -r requirements.txt
-python pipeline/run_pipeline.py
-python pipeline/summarize_run.py work/runs/claude_sonnet_low
-python pipeline/compare_judges.py work/runs/agy_gemini-4-carbon-medium_medium work/runs/claude_sonnet_low
+pip install -r requirements.txt sentence-transformers
+./reproduce.sh
 ```
 
-`run_pipeline.py` runs steps 1 to 4 and writes to `work/runs/<backend>_<model>_<effort>/`. `--model` and `--effort` select another model; `--backend agy` runs Gemini through the Antigravity CLI. An interrupted run continues from the last completed batch. With 4 parallel calls, steps 1 and 2 take about 2.5 minutes. A full run with Sonnet uses about 220 calls and 0.9 million tokens.
+`reproduce.sh` runs every step in order and prints all the numbers in this README. An interrupted run continues from the last completed batch. `--model` and `--effort` select another Claude model. With 4 parallel calls, steps 1 and 2 take about 2.5 minutes. A full run with Sonnet uses about 220 calls and 0.9 million tokens.
 
+- `reproduce.sh`: all steps in order
+- `pipeline/run_pipeline.py`: the four steps
 - `pipeline/mask.py`: masking of condition, subreddit and medication terms
-- `pipeline/summarize_run.py`: coverage counts and themes for a run
-- `pipeline/compare_judges.py`: agreement between two runs (percent and Cohen's κ)
-- `pipeline/check_top30_source.py`: check that the item retrieval matches `all-mpnet-base-v2`
+- `pipeline/make_top30.py`: the 30 nearest HiTOP-SR items for each experience (`all-mpnet-base-v2`)
+- `pipeline/summarize_run.py`: all coverage, item and theme numbers for a run
+- `pipeline/compare_runs.py`: agreement between two runs (percent, Cohen's κ, weighted κ)
+- `pipeline/make_rating_sheet.py`, `pipeline/summarize_rating.py`: hand check of partial matches (a one-key-per-answer page, then counts with confidence intervals)
 - `tests/`: tests of answer parsing and result saving (`pytest`)
-- `data/items/`: PHQ-9 and HiTOP-SR items
+- `data/items/`: PHQ-9 and HiTOP-SR items (HiTOP-SR version 1.0, from the `hitop` R package; Girard, 2026)
 
 ## References
 
+Cohen, J. (1960). A coefficient of agreement for nominal scales. *Educational and Psychological Measurement*, 20(1), 37–46.
+
+Cohen, J. (1968). Weighted kappa: Nominal scale agreement with provision for scaled disagreement or partial credit. *Psychological Bulletin*, 70(4), 213–220.
+
+Girard, J. (2026). *hitop: Score and distribute HiTOP Society questionnaire instruments* (R package version 0.2.0). https://github.com/jmgirard/hitop
+
+Kroenke, K., Spitzer, R. L., & Williams, J. B. W. (2001). The PHQ-9: Validity of a brief depression severity measure. *Journal of General Internal Medicine*, 16(9), 606–613.
+
 Low, D. M., Rumker, L., Talkar, T., Torous, J., Cecchi, G., & Ghosh, S. S. (2020). Natural language processing reveals vulnerable mental health support groups and heightened health anxiety on Reddit during COVID-19: Observational study. *Journal of Medical Internet Research*, 22(10), e22635.
 
-Byrt, T., Bishop, J., & Carlin, J. B. (1993). Bias, prevalence and kappa. *Journal of Clinical Epidemiology*, 46(5), 423–429.
+Reimers, N., & Gurevych, I. (2019). Sentence-BERT: Sentence embeddings using Siamese BERT-networks. In *Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP)* (pp. 3982–3992).
+
+Simms, L. J., Wright, A. G. C., Cicero, D., Kotov, R., Mullins-Sweatt, S. N., Sellbom, M., Watson, D., Widiger, T. A., & Zimmermann, J. (2022). Development of measures for the Hierarchical Taxonomy of Psychopathology (HiTOP): A collaborative scale development project. *Assessment*, 29(1), 3–16.
 
 ## License
 
-This project is licensed under the MIT License.
+The code is licensed under the MIT License. The questionnaire items in `data/items/` have their own terms:
+
+- HiTOP-SR items © 2024 Hierarchical Taxonomy of Psychopathology Society, licensed under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/); reproduced unchanged from the [HiTOP self-report measures](https://www.hitop-system.org/hitop-self-report-measures).
+- PHQ-9 developed by Drs. Robert L. Spitzer, Janet B. W. Williams, Kurt Kroenke and colleagues, with an educational grant from Pfizer Inc. No permission is required to reproduce, translate, display or distribute it.
